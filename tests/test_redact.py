@@ -59,6 +59,16 @@ def test_redact_event_value_patterns():
     assert n == 1
 
 
+def test_redact_event_project_keys_and_pem_body():
+    pem = "-----BEGIN RSA PRIVATE KEY-----\nMIIEpAIBAAKCAQEA\n-----END RSA PRIVATE KEY-----"
+    event = _ev(args={"note": "k=sk-proj-abcdefghijklmnop1234 " + pem + " tail"})
+    redacted, _ = redact_event(event)
+    note = redacted["args"]["note"]
+    assert "abcdefghijklmnop" not in note
+    assert "MIIEpAIBAAKCAQEA" not in note
+    assert note.endswith(" tail")
+
+
 def test_redact_event_does_not_mutate_input():
     event = _ev(args={"api_key": "abc"})
     redact_event(event)

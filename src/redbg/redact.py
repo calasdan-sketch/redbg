@@ -30,14 +30,14 @@ DEFAULT_KEY_RE = re.compile(
 )
 
 _DEFAULT_VALUE_PATTERNS = [
-    r"sk-[A-Za-z0-9]{16,}",  # OpenAI-style
-    r"sk-ant-[A-Za-z0-9\-_]{16,}",  # Anthropic-style
+    r"sk-[A-Za-z0-9\-_]{16,}",  # OpenAI (incl. sk-proj-) / Anthropic sk-ant-
     r"ghp_[A-Za-z0-9]{20,}",  # GitHub classic PAT
     r"github_pat_[A-Za-z0-9_]{20,}",  # GitHub fine-grained PAT
     r"xox[baprs]-[A-Za-z0-9\-]{10,}",  # Slack tokens
     r"AKIA[0-9A-Z]{16}",  # AWS access key id
     r"AIza[0-9A-Za-z\-_]{30,}",  # Google API key
-    r"-----BEGIN [A-Z ]*PRIVATE KEY-----",  # PEM private keys
+    # PEM private keys: the whole block, not just the header line.
+    r"-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)",
 ]
 
 DEFAULT_VALUE_RES = [re.compile(p) for p in _DEFAULT_VALUE_PATTERNS]
