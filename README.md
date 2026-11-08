@@ -156,6 +156,10 @@ redbg format. It is heuristic and lossy by design — spans whose names
 mention tools become tool steps, generation spans become responses,
 everything else becomes notes. Always verify with `redbg info` afterward.
 
+External traces arrive unredacted, so `import` runs the same redaction pass
+as the recorder before writing, and reports how many values it replaced.
+`--no-redact` turns that off and prints a warning.
+
 ## Secrets
 
 The recorder redacts by default: values of keys matching

@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 
+from .redact import redact_event
 from .schema import (
     NOTE,
     RESPONSE,
@@ -180,13 +181,22 @@ def import_events(obj) -> list[dict]:
     return events
 
 
-def import_file(src: str, dst: str) -> dict:
-    """Read an external trace file, write redbg JSONL. Returns stats."""
+def import_file(src: str, dst: str, redact: bool = True) -> dict:
+    """Read an external trace file, write redbg JSONL. Returns stats.
+
+    External traces arrive unredacted, so the recorder's redaction pass runs
+    over every event before it is written unless ``redact`` is False.
+    """
     with open(src, encoding="utf-8") as handle:
         obj = json.load(handle)
     events = import_events(obj)
+    redactions = 0
+    if redact:
+        pairs = [redact_event(e) for e in events]
+        events = [e for e, _ in pairs]
+        redactions = sum(n for _, n in pairs)
     with open(dst, "w", encoding="utf-8") as handle:
         for event in events:
             handle.write(json.dumps(event, default=str) + "\n")
     steps = sum(1 for e in events if e.get("type") == TOOL_CALL)
-    return {"events": len(events), "steps": steps, "dst": dst}
+    return {"events": len(events), "steps": steps, "dst": dst, "redactions": redactions}

@@ -456,13 +456,20 @@ def cmd_info(args) -> int:
 
 def cmd_import(args) -> int:
     try:
-        stats = import_file(args.src, args.dst)
+        stats = import_file(args.src, args.dst, redact=not args.no_redact)
     except (OSError, ValueError, json.JSONDecodeError) as exc:
         print(f"redbg: {exc}", file=sys.stderr)
         return 2
+    if args.no_redact:
+        print(
+            "redbg: warning: --no-redact: secrets in the source were not redacted; "
+            "run `redbg scan` before sharing",
+            file=sys.stderr,
+        )
     print(
         f"imported {stats['steps']} tool steps "
-        f"({stats['events']} events) -> {stats['dst']}"
+        f"({stats['events']} events) -> {stats['dst']} "
+        f"({stats['redactions']} value(s) redacted)"
     )
     print("note: import is heuristic and lossy; verify the result with `redbg info`.")
     return 0
@@ -569,6 +576,9 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("import", help="convert OTel/Langfuse traces to redbg")
     p.add_argument("src")
     p.add_argument("-o", "--dst", required=True)
+    p.add_argument(
+        "--no-redact", action="store_true", help="skip secret redaction (not recommended)"
+    )
     _add_common(p)
     p.set_defaults(func=cmd_import)
 

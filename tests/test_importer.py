@@ -118,3 +118,41 @@ def test_import_rejects_garbage():
         assert "expects a JSON object or list" in str(exc)
     else:
         raise AssertionError("should have raised")
+
+
+_SECRET = "sk-" + "a" * 32
+
+
+def _secret_spans(tmp_path):
+    spans = [{
+        "name": "tool.http_get",
+        "startTime": "2026-10-19T10:00:02Z",
+        "attributes": {
+            "tool.name": "http_get",
+            "tool.args": {"url": "https://x.test", "api_key": "hunter2hunter2"},
+            "tool.output": f"auth header was {_SECRET}",
+        },
+    }]
+    src = tmp_path / "otel.json"
+    src.write_text(json.dumps(spans))
+    return str(src)
+
+
+def test_import_redacts_by_default(tmp_path, capsys):
+    from redbg.cli import main
+
+    dst = tmp_path / "out.jsonl"
+    assert main(["import", _secret_spans(tmp_path), "-o", str(dst)]) == 0
+    text = dst.read_text()
+    assert _SECRET not in text and "hunter2hunter2" not in text
+    assert "(2 value(s) redacted)" in capsys.readouterr().out
+    assert main(["scan", str(dst)]) == 0
+
+
+def test_import_no_redact_warns(tmp_path, capsys):
+    from redbg.cli import main
+
+    dst = tmp_path / "out.jsonl"
+    assert main(["import", _secret_spans(tmp_path), "-o", str(dst), "--no-redact"]) == 0
+    assert _SECRET in dst.read_text()
+    assert "not redacted" in capsys.readouterr().err
