@@ -114,7 +114,7 @@ Every forked trace carries provenance (`forked_from`, `at_step`,
 
 ```bash
 redbg info session.jsonl            # summary: steps, failures, tool time
-redbg scan session.jsonl            # audit for likely secrets (exit 1 if found)
+redbg scan a.jsonl b.jsonl.gz        # audit for likely secrets (exit 1 if any file has some)
 redbg redact raw.jsonl -o clean.jsonl   # strip secrets before sharing
 redbg import otel.json -o out.jsonl     # convert OTel/Langfuse-shaped traces (or --format claude-code)
 ```
@@ -183,6 +183,17 @@ The recorder redacts by default: values of keys matching
 at 20,000 chars (configurable via `max_output_chars`) with a SHA-256 of the
 full output retained so diffs still detect changes. Run `redbg scan`
 before sharing any trace, and `redbg redact` to clean one.
+
+To block commits of traces with secrets, add the bundled
+[pre-commit](https://pre-commit.com) hook (it runs `redbg scan` on staged
+`.jsonl` / `.jsonl.gz` files):
+
+```yaml
+- repo: https://github.com/calasdan-sketch/redbg
+  rev: <tag or commit>
+  hooks:
+    - id: redbg-scan
+```
 
 ## Limitations (honest)
 

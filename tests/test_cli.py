@@ -166,3 +166,21 @@ def test_fork_help_warns_tools_executes_code(capsys):
     with pytest.raises(SystemExit):
         main(["fork", "--help"])
     assert "executes FILE as Python" in " ".join(capsys.readouterr().out.split())
+
+
+def test_scan_many_files_names_dirty_one(trace_ok, tmp_path, capsys):
+    dirty = tmp_path / "dirty.jsonl"
+    dirty.write_text(
+        '{"v":1,"id":"a","ts":"t","mono":0,"type":"tool_call","step":1,'
+        '"tool":"t","args":{"api_key":"supersecret123"}}\n'
+    )
+    assert main(["scan", trace_ok, str(dirty)]) == 1
+    out = capsys.readouterr().out
+    assert str(dirty) in out and "supersecret123" not in out
+    assert main(["scan", trace_ok, trace_ok]) == 0
+
+
+def test_pre_commit_hook_manifest():
+    path = os.path.join(os.path.dirname(__file__), "..", ".pre-commit-hooks.yaml")
+    text = open(path, encoding="utf-8").read()
+    assert "id: redbg-scan" in text and "entry: redbg scan" in text

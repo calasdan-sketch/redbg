@@ -1,0 +1,5 @@
+- id: redbg-scan
+  name: redbg scan (secrets in agent traces)
+  entry: redbg scan
+  language: python
+  files: \.(jsonl|jsonl\.gz)$

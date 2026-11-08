@@ -5,7 +5,7 @@ Subcommands:
   diff A B            side-by-side divergence report for two sessions
   fork TRACE --at N   re-run the tail of a session with modified input
   redact SRC -o DST   strip secrets from a trace
-  scan TRACE          audit a trace for likely secrets (exit 1 if found)
+  scan TRACE...       audit traces for likely secrets (exit 1 if any found)
   info TRACE          session summary
   import SRC -o DST   convert OTel/Langfuse traces or Claude Code transcripts
 """
@@ -430,18 +430,23 @@ def cmd_redact(args) -> int:
 
 
 def cmd_scan(args) -> int:
-    findings = scan_file(args.trace)
-    if not findings:
-        print("scan clean: no likely secrets found.")
-        return 0
-    print(f"found {len(findings)} suspicious value(s):")
-    for finding in findings:
-        print(
-            f"  line {finding.line_no} [{finding.field}]: "
-            f"{finding.preview} ({finding.reason})"
-        )
-    print("hint: run `redbg redact` before sharing this trace.")
-    return 1
+    dirty = 0
+    for trace in args.trace:
+        prefix = f"{trace}: " if len(args.trace) > 1 else ""
+        findings = scan_file(trace)
+        if not findings:
+            print(f"{prefix}scan clean: no likely secrets found.")
+            continue
+        dirty += 1
+        print(f"{prefix}found {len(findings)} suspicious value(s):")
+        for finding in findings:
+            print(
+                f"  line {finding.line_no} [{finding.field}]: "
+                f"{finding.preview} ({finding.reason})"
+            )
+    if dirty:
+        print("hint: run `redbg redact` before sharing this trace.")
+    return 1 if dirty else 0
 
 
 def cmd_info(args) -> int:
@@ -565,8 +570,8 @@ def build_parser() -> argparse.ArgumentParser:
     _add_common(p)
     p.set_defaults(func=cmd_redact)
 
-    p = sub.add_parser("scan", help="audit a trace for likely secrets")
-    p.add_argument("trace")
+    p = sub.add_parser("scan", help="audit traces for likely secrets")
+    p.add_argument("trace", nargs="+")
     _add_common(p)
     p.set_defaults(func=cmd_scan)
 
