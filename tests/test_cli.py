@@ -139,3 +139,30 @@ def test_import_command(tmp_path, capsys):
 def test_unknown_replay_command_handled(trace_ok, capsys):
     assert main(["replay", trace_ok, "--cmd", "frobnicate", "--no-color"]) == 0
     assert "unknown command" in capsys.readouterr().out
+
+
+def test_diff_exit_code_flag(trace_ok, trace_fail, capsys):
+    assert main(["diff", trace_ok, trace_ok, "--exit-code", "--no-color"]) == 0
+    assert main(["diff", trace_ok, trace_fail, "--exit-code", "--no-color"]) == 1
+    # back-compat: without the flag a divergence still exits 0
+    assert main(["diff", trace_ok, trace_fail, "--no-color"]) == 0
+
+
+def test_diff_json(trace_ok, trace_fail, capsys):
+    assert main(["diff", trace_ok, trace_ok, "--json"]) == 0
+    same = json.loads(capsys.readouterr().out)
+    assert same["identical"] is True and same["first_divergence"] is None
+    assert [r["kind"] for r in same["rows"]] == ["same", "same"]
+    assert main(["diff", trace_ok, trace_fail, "--json", "--exit-code"]) == 1
+    data = json.loads(capsys.readouterr().out)
+    assert data["identical"] is False
+    assert data["first_divergence"]["a_n"] == 1
+    assert "First divergence" in data["first_divergence"]["headline"]
+
+
+def test_fork_help_warns_tools_executes_code(capsys):
+    import pytest
+
+    with pytest.raises(SystemExit):
+        main(["fork", "--help"])
+    assert "executes FILE as Python" in " ".join(capsys.readouterr().out.split())

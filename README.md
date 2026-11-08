@@ -83,6 +83,10 @@ divergence, prints a side-by-side table (`=` same, `~` args changed,
 `!` tool changed, `≠` status changed, `+`/`-` added/removed), then a
 field-level diff at the divergence point.
 
+For CI: `--exit-code` exits 1 if the runs differ and 0 if they are identical
+(the `git diff` convention; without it `diff` always exits 0). `--json`
+prints `{"identical", "first_divergence", "rows"}` from the same alignment.
+
 **4. Fork.** Re-run the tail of a session with modified input:
 
 ```bash
@@ -93,7 +97,8 @@ $ redbg fork tuesday.jsonl --at 3 \
 ```
 
 `my_tools.py` defines `TOOLS = {"read_file": callable, ...}` (and
-optionally `MODEL` for live mode). Two strategies:
+optionally `MODEL` for live mode). **`--tools FILE` executes FILE as
+Python. Only point it at code you trust.** Two strategies:
 
 - `playback` (default): recorded model responses are replayed verbatim;
   tool calls are **re-executed** against your implementations. Deterministic

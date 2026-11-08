@@ -19,7 +19,7 @@ import runpy
 import sys
 
 from . import __version__
-from .diff import render_diff
+from .diff import align_steps, find_divergence, render_diff
 from .fork import ForkSpec, fork_session
 from .importer import import_file
 from .redact import redact_file, scan_file
@@ -342,9 +342,25 @@ def cmd_diff(args) -> int:
     except (ValueError, OSError) as exc:
         print(f"redbg: {exc}", file=sys.stderr)
         return 2
-    color = _color_enabled() and not args.no_color
-    print(render_diff(a, b, use_color=color))
-    return 0
+    rows = align_steps(a, b)
+    div = find_divergence(a, b, rows)
+    if args.json:
+        print(json.dumps({
+            "identical": div is None,
+            "first_divergence": None if div is None else {
+                "a_n": div.a_n, "b_n": div.b_n, "kind": div.kind,
+                "headline": div.headline, "detail": div.detail,
+            },
+            "rows": [
+                {"a_n": r.a_n, "b_n": r.b_n, "kind": r.kind,
+                 "tool_a": r.a_step.tool if r.a_step else None,
+                 "tool_b": r.b_step.tool if r.b_step else None}
+                for r in rows
+            ],
+        }, ensure_ascii=False, indent=2))
+    else:
+        print(render_diff(a, b, use_color=_color_enabled() and not args.no_color))
+    return 1 if args.exit_code and div is not None else 0
 
 
 def _load_tools_module(path: str) -> tuple[dict, object]:
@@ -491,6 +507,12 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("diff", help="diff two sessions, find the divergence")
     p.add_argument("a")
     p.add_argument("b")
+    p.add_argument(
+        "--exit-code",
+        action="store_true",
+        help="exit 1 if the sessions differ, 0 if identical (like git diff)",
+    )
+    p.add_argument("--json", action="store_true", help="machine-readable output")
     _add_common(p)
     p.set_defaults(func=cmd_diff)
 
@@ -520,7 +542,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument(
         "--tools",
         metavar="TOOLS.PY",
-        help="python file defining TOOLS dict and optional MODEL",
+        help="python file defining TOOLS dict and optional MODEL. "
+        "--tools FILE executes FILE as Python. Only point it at code you trust.",
     )
     p.add_argument("--max-steps", type=int, default=50)
     p.add_argument("--save", metavar="FILE", help="write forked trace here")
