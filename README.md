@@ -116,7 +116,7 @@ Every forked trace carries provenance (`forked_from`, `at_step`,
 redbg info session.jsonl            # summary: steps, failures, tool time
 redbg scan session.jsonl            # audit for likely secrets (exit 1 if found)
 redbg redact raw.jsonl -o clean.jsonl   # strip secrets before sharing
-redbg import otel.json -o out.jsonl     # convert OTel/Langfuse-shaped traces
+redbg import otel.json -o out.jsonl     # convert OTel/Langfuse-shaped traces (or --format claude-code)
 ```
 
 `redbg` reads `.jsonl.gz` transparently everywhere a trace is accepted.
@@ -159,6 +159,21 @@ everything else becomes notes. Always verify with `redbg info` afterward.
 External traces arrive unredacted, so `import` runs the same redaction pass
 as the recorder before writing, and reports how many values it replaced.
 `--no-redact` turns that off and prints a warning.
+
+### Claude Code transcripts
+
+```bash
+redbg import --format claude-code ~/.claude/projects/<project>/<session>.jsonl -o run.jsonl
+redbg replay run.jsonl
+```
+
+`tool_use` blocks become steps, matched to their `tool_result` by id
+(`is_error` marks the step failed); a call with no result stays a step
+marked "no result", never dropped. User text becomes prompts, assistant
+text becomes responses, thinking blocks are skipped, and other line types
+are counted in one closing note. Durations come from the transcript
+timestamps. This is heuristic: the transcript format is not a public
+contract and may change.
 
 ## Secrets
 

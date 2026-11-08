@@ -156,3 +156,26 @@ def test_import_no_redact_warns(tmp_path, capsys):
     assert main(["import", _secret_spans(tmp_path), "-o", str(dst), "--no-redact"]) == 0
     assert _SECRET in dst.read_text()
     assert "not redacted" in capsys.readouterr().err
+
+
+_CC = os.path.join(os.path.dirname(__file__), "fixtures", "claude-code-sample.jsonl")
+
+
+def test_import_claude_code_transcript(tmp_path, capsys):
+    from redbg.cli import main
+
+    dst = str(tmp_path / "cc.jsonl")
+    assert main(["import", "--format", "claude-code", _CC, "-o", dst]) == 0
+    session = Session.load(dst)
+    assert [s.tool for s in session.steps] == ["Bash", "Read", "Grep", "Write"]
+    assert [s.ok for s in session.steps] == [True, True, False, None]
+    assert session.steps[0].args == {"command": "ls", "description": "List files"}
+    assert session.steps[0].output == "notes.txt\nsecret.env"
+    assert session.steps[0].duration_ms == 1500.0
+    assert "does not exist" in session.steps[2].error
+    assert session.session_id == "sess-0001" and session.agent == "claude-code"
+    assert [p["text"] for p in session.prompts] == ["List the files and read notes.txt."]
+    assert session.responses[-1]["text"] == "notes.txt holds one config line."
+    assert "sk-test" not in open(dst).read()  # R2 redaction applies
+    notes = [e["text"] for e in session.events if e["type"] == "note"]
+    assert any("queue-operation" in n and "last-prompt" in n for n in notes)

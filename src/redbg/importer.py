@@ -15,10 +15,12 @@ Accepted shapes:
 from __future__ import annotations
 
 import json
+from datetime import datetime
 
 from .redact import redact_event
 from .schema import (
     NOTE,
+    PROMPT,
     RESPONSE,
     SESSION_END,
     SESSION_START,
@@ -181,15 +183,116 @@ def import_events(obj) -> list[dict]:
     return events
 
 
-def import_file(src: str, dst: str, redact: bool = True) -> dict:
+def _cc_mono(ts) -> float:
+    """Transcript ISO timestamp -> epoch seconds, so step durations are real."""
+    try:
+        return datetime.fromisoformat(str(ts).replace("Z", "+00:00")).timestamp()
+    except ValueError:
+        return 0.0
+
+
+def _cc_text(content) -> str:
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        return "\n".join(
+            b.get("text", "") if b.get("type") == "text" else f"[{b.get('type')}]"
+            for b in content
+            if isinstance(b, dict)
+        )
+    return _as_text(content)
+
+
+def import_claude_code(lines) -> list[dict]:
+    """Convert Claude Code session transcript lines (JSONL) into redbg events.
+
+    Heuristic: the transcript format is not a public contract. ``tool_use``
+    blocks become tool calls, ``tool_result`` blocks (matched by
+    ``tool_use_id``) their results; a call with no result stays a step with
+    no result. User text becomes prompts, assistant text responses. Thinking
+    blocks are skipped; other line types are counted in one closing note.
+    """
+    events: list[dict] = []
+    calls: dict[str, tuple[int, str, str]] = {}  # tool_use_id -> step, id, tool
+    other: dict[str, int] = {}
+    session_id = None
+    step = 0
+
+    def emit(etype, ts, **fields):
+        event = new_event(etype, **fields)
+        if ts:
+            event["ts"], event["mono"] = ts, _cc_mono(ts)
+        events.append(event)
+        return event
+
+    for raw in lines:
+        if not raw.strip():
+            continue
+        try:
+            line = json.loads(raw)
+        except json.JSONDecodeError:
+            other["unparseable"] = other.get("unparseable", 0) + 1
+            continue
+        kind, ts = line.get("type"), line.get("timestamp")
+        session_id = session_id or line.get("sessionId")
+        message = line.get("message") if kind in ("user", "assistant") else None
+        if not isinstance(message, dict):
+            other[str(kind)] = other.get(str(kind), 0) + 1
+            continue
+        content = message.get("content")
+        if kind == "user" and isinstance(content, str):
+            if not line.get("isMeta"):
+                emit(PROMPT, ts, role="user", text=content)
+            continue
+        for block in content if isinstance(content, list) else []:
+            btype = block.get("type") if isinstance(block, dict) else None
+            if btype in ("tool_use", "server_tool_use"):
+                step += 1
+                name = str(block.get("name", "unknown"))
+                args = block.get("input")
+                call = emit(
+                    TOOL_CALL, ts, step=step, tool=name,
+                    args=args if isinstance(args, dict) else {"input": args},
+                    tool_use_id=block.get("id"),
+                )
+                calls[block.get("id")] = (step, call["id"], name)
+            elif str(btype).endswith("tool_result") and block.get("tool_use_id") in calls:
+                n, call_id, name = calls[block["tool_use_id"]]
+                ok = not block.get("is_error")
+                text = _cc_text(block.get("content"))
+                emit(TOOL_RESULT, ts, step=n, call_id=call_id, tool=name, ok=ok,
+                     **{"output" if ok else "error": text})
+            elif btype == "text" and kind == "assistant":
+                emit(RESPONSE, ts, text=block.get("text", ""), model=message.get("model"))
+            elif btype == "text":
+                emit(PROMPT, ts, role="user", text=block.get("text", ""))
+    start = new_event(
+        SESSION_START, agent="claude-code", session_id=session_id,
+        meta={"imported": True, "format": "claude-code"},
+    )
+    if events:
+        start["ts"], start["mono"] = events[0]["ts"], events[0]["mono"]
+    if other:
+        summary = ", ".join(f"{k}×{v}" for k, v in sorted(other.items()))
+        events.append(new_event(NOTE, text=f"[claude-code] lines not imported: {summary}"))
+    events.append(new_event(SESSION_END, status="ok", steps=step, meta={"imported": True}))
+    return [start, *events]
+
+
+def import_file(
+    src: str, dst: str, redact: bool = True, fmt: str | None = None
+) -> dict:
     """Read an external trace file, write redbg JSONL. Returns stats.
 
     External traces arrive unredacted, so the recorder's redaction pass runs
     over every event before it is written unless ``redact`` is False.
+    ``fmt="claude-code"`` reads a Claude Code transcript (JSONL).
     """
     with open(src, encoding="utf-8") as handle:
-        obj = json.load(handle)
-    events = import_events(obj)
+        if fmt == "claude-code":
+            events = import_claude_code(handle)
+        else:
+            events = import_events(json.load(handle))
     redactions = 0
     if redact:
         pairs = [redact_event(e) for e in events]

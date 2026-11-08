@@ -7,7 +7,7 @@ Subcommands:
   redact SRC -o DST   strip secrets from a trace
   scan TRACE          audit a trace for likely secrets (exit 1 if found)
   info TRACE          session summary
-  import SRC -o DST   convert OTel/Langfuse-shaped traces to redbg format
+  import SRC -o DST   convert OTel/Langfuse traces or Claude Code transcripts
 """
 
 from __future__ import annotations
@@ -456,7 +456,9 @@ def cmd_info(args) -> int:
 
 def cmd_import(args) -> int:
     try:
-        stats = import_file(args.src, args.dst, redact=not args.no_redact)
+        stats = import_file(
+            args.src, args.dst, redact=not args.no_redact, fmt=args.format
+        )
     except (OSError, ValueError, json.JSONDecodeError) as exc:
         print(f"redbg: {exc}", file=sys.stderr)
         return 2
@@ -578,6 +580,12 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("-o", "--dst", required=True)
     p.add_argument(
         "--no-redact", action="store_true", help="skip secret redaction (not recommended)"
+    )
+    p.add_argument(
+        "--format",
+        choices=["claude-code"],
+        default=None,
+        help="source format (default: OTel/Langfuse JSON, auto-detected)",
     )
     _add_common(p)
     p.set_defaults(func=cmd_import)
