@@ -184,3 +184,13 @@ def test_pre_commit_hook_manifest():
     path = os.path.join(os.path.dirname(__file__), "..", ".pre-commit-hooks.yaml")
     text = open(path, encoding="utf-8").read()
     assert "id: redbg-scan" in text and "entry: redbg scan" in text
+
+
+def test_info_reads_trace_saved_by_trajtest(capsys):
+    # Written by trajtest's Trajectory.save_trace (keeps the two in step).
+    path = os.path.join(os.path.dirname(__file__), "fixtures", "trajtest-saved.jsonl")
+    assert main(["info", path, "--no-color"]) == 0
+    out = capsys.readouterr().out
+    assert "agent:      trajtest" in out
+    assert "steps:      3" in out and "failed:     1" in out
+    assert "fs_read×1, fs_write×1, http_get×1" in out
