@@ -1,3 +1,4 @@
+import json
 import os
 import sys
 
@@ -143,3 +144,34 @@ def test_scan_flags_structured_value_under_sensitive_key(tmp_path):
     assert len(findings) == 1
     assert "credentials" in findings[0].reason
     assert "sk-secret" not in findings[0].preview  # contents not printed
+
+
+def test_redact_free_text_credentials():
+    """Secrets typed into a command or pasted into output are not under a
+    sensitive KEY, so they must be caught by shape inside the string."""
+    cmd = (
+        "export GITHUB_TOKEN=abc123def456; "
+        "curl -H 'Authorization: Bearer abcdef123456' https://x -u admin:s3cretpw"
+    )
+    out = "DATABASE_URL=postgres://user:pa55w0rd@host/db\npassword: letmein"
+    redacted, n = redact_event(_ev(args={"command": cmd}, output=out))
+    blob = json.dumps(redacted)
+    for leaked in ("abc123def456", "abcdef123456", "s3cretpw", "pa55w0rd", "letmein"):
+        assert leaked not in blob, leaked
+    assert "GITHUB_TOKEN=" in blob and "postgres://user:" in blob  # context kept
+    assert n >= 5
+
+
+def test_redact_free_text_is_idempotent_and_spares_prose():
+    event = _ev(args={"command": "export API_TOKEN=abc123def456"})
+    once, n1 = redact_event(event)
+    twice, n2 = redact_event(once)
+    assert once == twice and n1 == 1 and n2 == 0
+    prose, n = redact_event(_ev(args={"note": "the bearer authentication scheme; see https://a.b/c"}))
+    assert n == 0
+
+
+def test_scan_flags_free_text_credentials(tmp_path):
+    p = tmp_path / "t.jsonl"
+    p.write_text(json.dumps(_ev(output="password: letmein")) + "\n")
+    assert scan_file(str(p))

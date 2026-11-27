@@ -38,6 +38,17 @@ _DEFAULT_VALUE_PATTERNS = [
     r"AIza[0-9A-Za-z\-_]{30,}",  # Google API key
     # PEM private keys: the whole block, not just the header line.
     r"-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)",
+    # Credentials typed into free text (a shell command, pasted output).
+    # Only the named group "v" is replaced; the surrounding text stays.
+    # password in a URL: scheme://user:PASSWORD@host
+    r"[A-Za-z][A-Za-z0-9+.\-]*://[^\s/:@]+:(?P<v>(?!\[REDACTED\])[^\s/@]+)(?=@)",
+    # Authorization: Bearer TOKEN (token must contain a digit: spares prose)
+    r"\b[Bb]earer\s+(?P<v>(?=[A-Za-z0-9._~+/=\-]*\d)[A-Za-z0-9._~+/=\-]{8,})",
+    # NAME=value / name: value where NAME looks like a secret name
+    r"(?i:\b[a-z0-9_]*(?:api[_-]?key|secret|token|password|passwd|pwd)[a-z0-9_]*)"
+    r"\s*[=:]\s*[\"']?(?P<v>(?!\[REDACTED)[^\s\"'&;,)]{4,})",
+    # curl -u user:PASSWORD / --user user:PASSWORD
+    r"(?:^|\s)(?:-u|--user)[\s=]+[^\s:]+:(?P<v>(?!\[REDACTED\])[^\s]+)",
 ]
 
 DEFAULT_VALUE_RES = [re.compile(p) for p in _DEFAULT_VALUE_PATTERNS]
@@ -49,6 +60,11 @@ _TEXT_FIELDS = ("text", "output", "error", "input")
 def _redact_string(value: str, value_res: list[re.Pattern], count: list) -> str:
     def _sub(match: re.Match) -> str:
         count[0] += 1
+        if "v" in match.re.groupindex:  # replace only the secret part
+            start, end = match.span("v")
+            whole = match.group(0)
+            offset = match.start()
+            return whole[: start - offset] + REDACTED + whole[end - offset :]
         return REDACTED
 
     for pattern in value_res:
@@ -168,7 +184,7 @@ def _walk(
                     Finding(
                         line_no,
                         path,
-                        _masked(match.group(0)),
+                        _masked(match.group("v") if "v" in pattern.groupindex else match.group(0)),
                         f"matches secret pattern {pattern.pattern!r}",
                     )
                 )

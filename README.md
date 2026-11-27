@@ -196,7 +196,15 @@ contract and may change.
 
 The recorder redacts by default: values of keys matching
 `api_key|secret|token|password|...` and strings shaped like known tokens
-(`sk-…`, `ghp_…`, `xox…`, `AKIA…`, PEM keys). Tool outputs are truncated
+(`sk-…`, `ghp_…`, `xox…`, `AKIA…`, PEM keys). Inside free text (a shell
+command, pasted output) it also catches `NAME=value` or `name: value` when
+the name contains `api_key`, `secret`, `token`, `password`, `passwd` or `pwd`,
+`Bearer <token>` (only when the token contains a digit), the password in
+`scheme://user:password@host`, and `curl -u user:password`. It is pattern
+matching, not understanding: a secret in any other shape (a bare password
+in prose, `Authorization: Basic …`, a token in an unusual format) is **not**
+caught, and `redbg scan` reporting "clean" means only that none of these
+patterns matched. Read a trace before you share it. Tool outputs are truncated
 at 20,000 chars (configurable via `max_output_chars`) with a SHA-256 of the
 full output retained so diffs still detect changes. Run `redbg scan`
 before sharing any trace, and `redbg redact` to clean one.
