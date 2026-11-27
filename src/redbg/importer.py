@@ -251,31 +251,51 @@ def import_claude_code(lines) -> list[dict]:
                 name = str(block.get("name", "unknown"))
                 args = block.get("input")
                 call = emit(
-                    TOOL_CALL, ts, step=step, tool=name,
+                    TOOL_CALL,
+                    ts,
+                    step=step,
+                    tool=name,
                     args=args if isinstance(args, dict) else {"input": args},
                     tool_use_id=block.get("id"),
                 )
                 calls[block.get("id")] = (step, call["id"], name)
-            elif str(btype).endswith("tool_result") and block.get("tool_use_id") in calls:
+            elif (
+                str(btype).endswith("tool_result") and block.get("tool_use_id") in calls
+            ):
                 n, call_id, name = calls[block["tool_use_id"]]
                 ok = not block.get("is_error")
                 text = _cc_text(block.get("content"))
-                emit(TOOL_RESULT, ts, step=n, call_id=call_id, tool=name, ok=ok,
-                     **{"output" if ok else "error": text})
+                emit(
+                    TOOL_RESULT,
+                    ts,
+                    step=n,
+                    call_id=call_id,
+                    tool=name,
+                    ok=ok,
+                    **{"output" if ok else "error": text},
+                )
             elif btype == "text" and kind == "assistant":
-                emit(RESPONSE, ts, text=block.get("text", ""), model=message.get("model"))
+                emit(
+                    RESPONSE, ts, text=block.get("text", ""), model=message.get("model")
+                )
             elif btype == "text":
                 emit(PROMPT, ts, role="user", text=block.get("text", ""))
     start = new_event(
-        SESSION_START, agent="claude-code", session_id=session_id,
+        SESSION_START,
+        agent="claude-code",
+        session_id=session_id,
         meta={"imported": True, "format": "claude-code"},
     )
     if events:
         start["ts"], start["mono"] = events[0]["ts"], events[0]["mono"]
     if other:
         summary = ", ".join(f"{k}×{v}" for k, v in sorted(other.items()))
-        events.append(new_event(NOTE, text=f"[claude-code] lines not imported: {summary}"))
-    events.append(new_event(SESSION_END, status="ok", steps=step, meta={"imported": True}))
+        events.append(
+            new_event(NOTE, text=f"[claude-code] lines not imported: {summary}")
+        )
+    events.append(
+        new_event(SESSION_END, status="ok", steps=step, meta={"imported": True})
+    )
     return [start, *events]
 
 

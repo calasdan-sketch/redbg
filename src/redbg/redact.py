@@ -34,7 +34,10 @@ _DEFAULT_VALUE_PATTERNS = [
     r"ghp_[A-Za-z0-9]{20,}",  # GitHub classic PAT
     r"github_pat_[A-Za-z0-9_]{20,}",  # GitHub fine-grained PAT
     r"xox[baprs]-[A-Za-z0-9\-]{10,}",  # Slack tokens
-    r"AKIA[0-9A-Z]{16}",  # AWS access key id
+    r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b",  # AWS access key id (long-lived / temporary)
+    r"\b[sr]k_(?:live|test)_[A-Za-z0-9]{16,}",  # Stripe secret / restricted keys
+    # JWT: header.payload.signature (header and payload start with base64 "{")
+    r"\beyJ[A-Za-z0-9_\-]{8,}\.eyJ[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]*",
     r"AIza[0-9A-Za-z\-_]{30,}",  # Google API key
     # PEM private keys: the whole block, not just the header line.
     r"-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)",
@@ -47,6 +50,14 @@ _DEFAULT_VALUE_PATTERNS = [
     # NAME=value / name: value where NAME looks like a secret name
     r"(?i:\b[a-z0-9_]*(?:api[_-]?key|secret|token|password|passwd|pwd)[a-z0-9_]*)"
     r"\s*[=:]\s*[\"']?(?P<v>(?!\[REDACTED)[^\s\"'&;,)]{4,})",
+    # Authorization: Basic BASE64 (the base64 is user:password)
+    r"(?i:\bauthorization\s*[=:]\s*[\"']?basic)\s+(?P<v>[A-Za-z0-9+/]{6,}={0,2})",
+    # Password stated in prose: "my password is hunter2", "the pw is: x1y2".
+    # The value must contain a digit or symbol (or be quoted) so that
+    # "password is required" / "password is optional" are left alone.
+    r"(?i:\b(?:password|passwd|passphrase|pwd|pw)\b(?:\s+\w+){0,3}?\s+(?:is|was|are)\b\s*:?\s*)"
+    r"[\"'`]?(?P<v>(?!\[REDACTED)(?:(?<=[\"'`])[^\s\"'`]{4,}"
+    r"|(?=[^\s\"'`]*[\d!@#$%^&*_+=~/\-])[^\s\"'`.,;)]{4,}))",
     # curl -u user:PASSWORD / --user user:PASSWORD
     r"(?:^|\s)(?:-u|--user)[\s=]+[^\s:]+:(?P<v>(?!\[REDACTED\])[^\s]+)",
 ]
@@ -184,7 +195,11 @@ def _walk(
                     Finding(
                         line_no,
                         path,
-                        _masked(match.group("v") if "v" in pattern.groupindex else match.group(0)),
+                        _masked(
+                            match.group("v")
+                            if "v" in pattern.groupindex
+                            else match.group(0)
+                        ),
                         f"matches secret pattern {pattern.pattern!r}",
                     )
                 )

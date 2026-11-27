@@ -251,5 +251,8 @@ def test_diff_ignore_arg_hides_volatile_field(tmp_path, capsys):
     a, b = rec(str(tmp_path / "a.jsonl"), "r1"), rec(str(tmp_path / "b.jsonl"), "r2")
     assert main(["diff", a, b, "--exit-code", "--no-color"]) == 1
     capsys.readouterr()
-    assert main(["diff", a, b, "--exit-code", "--no-color", "--ignore-arg", "request_id"]) == 0
+    assert (
+        main(["diff", a, b, "--exit-code", "--no-color", "--ignore-arg", "request_id"])
+        == 0
+    )
     assert "identical" in capsys.readouterr().out

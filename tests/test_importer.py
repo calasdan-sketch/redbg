@@ -124,15 +124,17 @@ _SECRET = "sk-" + "a" * 32
 
 
 def _secret_spans(tmp_path):
-    spans = [{
-        "name": "tool.http_get",
-        "startTime": "2026-10-19T10:00:02Z",
-        "attributes": {
-            "tool.name": "http_get",
-            "tool.args": {"url": "https://x.test", "api_key": "hunter2hunter2"},
-            "tool.output": f"auth header was {_SECRET}",
-        },
-    }]
+    spans = [
+        {
+            "name": "tool.http_get",
+            "startTime": "2026-10-19T10:00:02Z",
+            "attributes": {
+                "tool.name": "http_get",
+                "tool.args": {"url": "https://x.test", "api_key": "hunter2hunter2"},
+                "tool.output": f"auth header was {_SECRET}",
+            },
+        }
+    ]
     src = tmp_path / "otel.json"
     src.write_text(json.dumps(spans))
     return str(src)
@@ -174,7 +176,9 @@ def test_import_claude_code_transcript(tmp_path, capsys):
     assert session.steps[0].duration_ms == 1500.0
     assert "does not exist" in session.steps[2].error
     assert session.session_id == "sess-0001" and session.agent == "claude-code"
-    assert [p["text"] for p in session.prompts] == ["List the files and read notes.txt."]
+    assert [p["text"] for p in session.prompts] == [
+        "List the files and read notes.txt."
+    ]
     assert session.responses[-1]["text"] == "notes.txt holds one config line."
     assert "sk-test" not in open(dst).read()  # R2 redaction applies
     notes = [e["text"] for e in session.events if e["type"] == "note"]

@@ -69,6 +69,7 @@ exceptions become failed results:
 
 ```python
 with Recorder("session.jsonl") as rec:
+
     @rec.wrap
     def read_file(path): ...
 ```
@@ -147,11 +148,16 @@ a, b = Session.load("monday.jsonl"), Session.load("tuesday.jsonl")
 print(render_diff(a, b, use_color=False))
 
 nav = Navigator(a)
-nav.next(); nav.prev(); nav.goto(3)
+nav.next()
+nav.prev()
+nav.goto(3)
 
-spec = ForkSpec(at_step=3, strategy="playback",
-                override_args={"path": "main.py"},
-                tool_impls={"read_file": lambda args: open(args["path"]).read()})
+spec = ForkSpec(
+    at_step=3,
+    strategy="playback",
+    override_args={"path": "main.py"},
+    tool_impls={"read_file": lambda args: open(args["path"]).read()},
+)
 forked = fork_session(b, spec)
 forked.save("fork.jsonl")
 ```
@@ -195,16 +201,36 @@ contract and may change.
 ## Secrets
 
 The recorder redacts by default: values of keys matching
-`api_key|secret|token|password|...` and strings shaped like known tokens
-(`sk-…`, `ghp_…`, `xox…`, `AKIA…`, PEM keys). Inside free text (a shell
-command, pasted output) it also catches `NAME=value` or `name: value` when
-the name contains `api_key`, `secret`, `token`, `password`, `passwd` or `pwd`,
-`Bearer <token>` (only when the token contains a digit), the password in
-`scheme://user:password@host`, and `curl -u user:password`. It is pattern
-matching, not understanding: a secret in any other shape (a bare password
-in prose, `Authorization: Basic …`, a token in an unusual format) is **not**
-caught, and `redbg scan` reporting "clean" means only that none of these
-patterns matched. Read a trace before you share it. Tool outputs are truncated
+`api_key|secret|token|password|...` and strings shaped like known tokens:
+OpenAI/Anthropic `sk-...`, AWS `AKIA...` / `ASIA...`, GitHub `ghp_...` /
+`github_pat_...`, Slack `xox?-...`, Stripe `sk_live_...` / `rk_live_...`
+(and `_test_`), Google `AIza...`, JWTs (`eyJ....eyJ....sig`) and PEM private
+key blocks. Inside free text (a shell command, pasted output) it also catches:
+
+- `NAME=value` or `name: value` when the name contains `api_key`, `secret`,
+  `token`, `password`, `passwd` or `pwd`;
+- `Bearer <token>` (only when the token contains a digit);
+- `Authorization: Basic <base64>`;
+- the password in `scheme://user:password@host`, and `curl -u user:password`;
+- a password stated in prose: `my password is hunter2`, `the pw is: x1y2`.
+  The word after "is" is only taken as a password if it contains a digit or
+  a symbol, or is quoted, so "the password is required" is left alone.
+
+Only the secret part is replaced.
+
+**Not caught** (it is pattern matching, not understanding):
+
+- a prose password that is a plain word with no digit or symbol and no quotes
+  (`my password is hunter`), or one stated without "is" (`pw hunter2`);
+- a prose sentence that is not about a password at all but ends up looking
+  like one (rare false positive: `the password is 2FA protected`);
+- any secret in a shape not listed above (other vendors' tokens, `Authorization`
+  schemes other than Basic and Bearer, a custom key in an unnamed header, base64
+  blobs, secrets split across fields or lines);
+- a `Bearer` token with no digit.
+
+`redbg scan` reporting "clean" means only that none of these patterns
+matched. Read a trace before you share it. Tool outputs are truncated
 at 20,000 chars (configurable via `max_output_chars`) with a SHA-256 of the
 full output retained so diffs still detect changes. Run `redbg scan`
 before sharing any trace, and `redbg redact` to clean one.

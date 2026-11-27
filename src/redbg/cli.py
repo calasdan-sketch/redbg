@@ -375,19 +375,34 @@ def cmd_diff(args) -> int:
     rows = align_steps(a, b)
     div = find_divergence(a, b, rows)
     if args.json:
-        print(json.dumps({
-            "identical": div is None,
-            "first_divergence": None if div is None else {
-                "a_n": div.a_n, "b_n": div.b_n, "kind": div.kind,
-                "headline": div.headline, "detail": div.detail,
-            },
-            "rows": [
-                {"a_n": r.a_n, "b_n": r.b_n, "kind": r.kind,
-                 "tool_a": r.a_step.tool if r.a_step else None,
-                 "tool_b": r.b_step.tool if r.b_step else None}
-                for r in rows
-            ],
-        }, ensure_ascii=False, indent=2))
+        print(
+            json.dumps(
+                {
+                    "identical": div is None,
+                    "first_divergence": None
+                    if div is None
+                    else {
+                        "a_n": div.a_n,
+                        "b_n": div.b_n,
+                        "kind": div.kind,
+                        "headline": div.headline,
+                        "detail": div.detail,
+                    },
+                    "rows": [
+                        {
+                            "a_n": r.a_n,
+                            "b_n": r.b_n,
+                            "kind": r.kind,
+                            "tool_a": r.a_step.tool if r.a_step else None,
+                            "tool_b": r.b_step.tool if r.b_step else None,
+                        }
+                        for r in rows
+                    ],
+                },
+                ensure_ascii=False,
+                indent=2,
+            )
+        )
     else:
         print(render_diff(a, b, use_color=_color_enabled() and not args.no_color))
     return 1 if args.exit_code and div is not None else 0
@@ -567,7 +582,9 @@ def build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command")
 
     p = sub.add_parser("demo", help="try redbg now: make two sample runs and diff them")
-    p.add_argument("--dir", default="redbg-demo", help="where to write the sample traces")
+    p.add_argument(
+        "--dir", default="redbg-demo", help="where to write the sample traces"
+    )
     p.add_argument("--no-color", action="store_true", help="disable ANSI colors")
     p.set_defaults(func=cmd_demo)
 
@@ -657,7 +674,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("src")
     p.add_argument("-o", "--dst", required=True)
     p.add_argument(
-        "--no-redact", action="store_true", help="skip secret redaction (not recommended)"
+        "--no-redact",
+        action="store_true",
+        help="skip secret redaction (not recommended)",
     )
     p.add_argument(
         "--format",

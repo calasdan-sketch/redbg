@@ -167,7 +167,9 @@ def test_redact_free_text_is_idempotent_and_spares_prose():
     once, n1 = redact_event(event)
     twice, n2 = redact_event(once)
     assert once == twice and n1 == 1 and n2 == 0
-    prose, n = redact_event(_ev(args={"note": "the bearer authentication scheme; see https://a.b/c"}))
+    prose, n = redact_event(
+        _ev(args={"note": "the bearer authentication scheme; see https://a.b/c"})
+    )
     assert n == 0
 
 
@@ -175,3 +177,61 @@ def test_scan_flags_free_text_credentials(tmp_path):
     p = tmp_path / "t.jsonl"
     p.write_text(json.dumps(_ev(output="password: letmein")) + "\n")
     assert scan_file(str(p))
+
+
+# --- 0.2.2: more credential shapes -----------------------------------------
+
+import pytest  # noqa: E402
+
+_JWT = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dBjftJeZ4CVPmB92K27uhbUJU1p1r"
+_SECRET_TEXTS = [
+    ("my password is hunter2", "hunter2"),
+    ("My Password is: Tr0ub4dor", "Tr0ub4dor"),
+    ("the pw is hunter2 ok", "hunter2"),
+    ("password for the db is s3cretpw", "s3cretpw"),
+    ("Authorization: Basic dXNlcjpwYXNzd29yZA==", "dXNlcjpwYXNzd29yZA=="),
+    ("key ASIAIOSFODNN7EXAMPLE here", "ASIAIOSFODNN7EXAMPLE"),
+    ("sk_" "live_4eC39HqLyjWDarjtT1zdp7dc", "4eC39HqLyjWDarjtT1zdp7dc"),
+    ("rk_" "live_4eC39HqLyjWDarjtT1zdp7dc", "4eC39HqLyjWDarjtT1zdp7dc"),
+    ("token " + _JWT, _JWT),
+    ("ghp_" + "a" * 36, "a" * 36),
+    ("github_pat_" + "A1" * 20, "A1" * 20),
+    ("xoxb-1234567890-abcdefghij", "1234567890-abcdefghij"),
+    ("AIza" + "B" * 35, "B" * 35),
+    (
+        "-----BEGIN RSA PRIVATE KEY-----\nMIIBOgIBAAJBAK\n-----END RSA PRIVATE KEY-----",
+        "MIIBOgIBAAJBAK",
+    ),
+]
+
+
+@pytest.mark.parametrize("text,secret", _SECRET_TEXTS)
+def test_free_text_secrets_redacted_and_scanned(text, secret, tmp_path):
+    redacted, n = redact_event(_ev(output=text))
+    assert secret not in redacted["output"]
+    assert n >= 1
+    p = tmp_path / "t.jsonl"
+    p.write_text(json.dumps(_ev(output=text)) + "\n")
+    assert scan_file(str(p))
+    again, n2 = redact_event(redacted)  # idempotent
+    assert n2 == 0 and again == redacted
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Reset your password is easy",
+        "password is required",
+        "the password is not stored",
+        "set a password is optional",
+        "Authorization: Basic",
+        "Basic authentication scheme",
+        "a pw is a thing",
+        "my password is",
+        "see eyJ in the docs",
+        "use the sk_live_ prefix for live keys",
+    ],
+)
+def test_prose_false_positives_stay_clean(text):
+    redacted, n = redact_event(_ev(output=text))
+    assert redacted["output"] == text and n == 0
