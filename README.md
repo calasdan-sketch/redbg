@@ -1,34 +1,41 @@
-# redbg — gdb for agent sessions
+<!-- Image URLs are absolute on purpose: GitHub resolves relative paths, PyPI does not. -->
+![redbg: gdb for agent sessions](https://raw.githubusercontent.com/calasdan-sketch/redbg/main/docs/brand/redbg-banner.png)
 
-Record tool-calling agent sessions, then debug them like a program:
-**step** forward/back through tool calls, **inspect** the exact
-prompt/response at each step, **diff** two runs to find where they
-diverged, and **fork** a session at any step to explore what-if
-scenarios. Local-first, zero dependencies.
+**Record what your AI agent did, then step through it, diff two runs and fork it at any step, like a debugger.**
+
+```bash
+pip install redbg && redbg demo
+```
+
+Needs Python 3.9 or newer. No other dependencies. Local files only: nothing leaves your computer.
+
+Real output of `redbg demo` (it writes two sample runs and diffs them):
 
 ```
-$ redbg diff monday.jsonl tuesday.jsonl
+Wrote two sample runs to redbg-demo/ (run B hit a wrong path).
 
-✗ First divergence at A:3 / B:3: same tool 'read_file' with same args,
-  but A succeeded and B FAILED
+✗ First divergence at A:— / B:1: step added in B ('read_file')
 
     A      B     tool (A → B)                  note
 ───────────────────────────────────────────────────────────────────────
-    1      1  =  read_file                     output same
-    2      2  =  read_file                     output same
-    3      3  ≠  read_file                     status changed; output DIFFERS
-    4      4  ~  exec                          args changed; output DIFFERS
+    —      1  +  read_file                     added in B
+    1      2  =  read_file                     output same
 
-── args diff at divergence ──
-...
+A: 1 steps · B: 2 steps · same 1, args-changed 0, tool-changed 0, status-changed 0, removed 0, added 1
+
+Next, step through run B:  redbg replay redbg-demo\demo-b.jsonl
+Or use your own traces:     redbg diff old.jsonl new.jsonl
 ```
 
-## Try it in 10 seconds
+- **Step through a run.** Walk forward and back through each tool call and see the exact prompt, arguments, output and timing.
+- **Find where two runs split.** `redbg diff` lines up two runs and points at the first step that differs.
+- **Fork and re-run.** Re-run the tail of a session from any step with changed input. Every fork is marked as a fork.
 
-```bash
-pip install redbg
-redbg demo        # writes two sample runs and shows where they diverge
-```
+![PyPI](https://img.shields.io/pypi/v/redbg)
+![License](https://img.shields.io/badge/license-MIT-blue)
+![Python](https://img.shields.io/badge/python-%3E%3D3.9-blue)
+
+---
 
 ## Install
 
@@ -205,7 +212,7 @@ To block commits of traces with secrets, add the bundled
     - id: redbg-scan
 ```
 
-## Limitations (honest)
+## Limits up front
 
 - **Playback forks don't model the model.** Replaying recorded model text
   with different tool inputs shows you what your *loop logic* does, not what
