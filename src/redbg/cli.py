@@ -507,7 +507,7 @@ def cmd_demo(args) -> int:
     sa, sb = Session.load(a), Session.load(b)
     print(render_diff(sa, sb, use_color=_color_enabled() and not args.no_color))
     print(f"\nNext, step through run B:  redbg replay {b}")
-    print(f"Or use your own traces:     redbg diff old.jsonl new.jsonl")
+    print("Or use your own traces:     redbg diff old.jsonl new.jsonl")
     return 0
 
 

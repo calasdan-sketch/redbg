@@ -29,7 +29,7 @@ redbg = "redbg.cli:main"
 Homepage = "https://calasautomations.com"
 Repository = "https://github.com/calasdan-sketch/redbg"
 Issues = "https://github.com/calasdan-sketch/redbg/issues"
-Changelog = "https://github.com/calasdan-sketch/redbg/blob/main/CHANGELOG.md"
+Changelog = "https://github.com/calasdan-sketch/redbg/blob/master/CHANGELOG.md"
 
 [tool.setuptools.packages.find]
 where = ["src"]

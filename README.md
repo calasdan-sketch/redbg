@@ -1,5 +1,5 @@
 <!-- Image URLs are absolute on purpose: GitHub resolves relative paths, PyPI does not. -->
-![redbg: gdb for agent sessions](https://raw.githubusercontent.com/calasdan-sketch/redbg/main/docs/brand/redbg-banner.png)
+![redbg: gdb for agent sessions](https://raw.githubusercontent.com/calasdan-sketch/redbg/master/docs/brand/redbg-banner.png)
 
 **Record what your AI agent did, then step through it, diff two runs and fork it at any step, like a debugger.**
 
