@@ -194,3 +194,62 @@ def test_info_reads_trace_saved_by_trajtest(capsys):
     assert "agent:      trajtest" in out
     assert "steps:      3" in out and "failed:     1" in out
     assert "fs_read×1, fs_write×1, http_get×1" in out
+
+
+# --- round 2026-11-27 additions -------------------------------------------
+
+
+def test_no_command_prints_help_not_a_traceback(capsys):
+    assert main([]) == 0
+    out = capsys.readouterr().out
+    assert "redbg demo" in out and "usage" in out.lower()
+
+
+def test_demo_writes_two_traces_and_shows_divergence(tmp_path, capsys):
+    assert main(["demo", "--dir", str(tmp_path), "--no-color"]) == 0
+    out = capsys.readouterr().out
+    assert (tmp_path / "demo-a.jsonl").exists()
+    assert (tmp_path / "demo-b.jsonl").exists()
+    assert "First divergence" in out
+    assert "redbg replay" in out  # tells the user what to try next
+
+
+def test_missing_file_message_is_plain(capsys):
+    assert main(["info", "/nope/x.jsonl"]) == 2
+    err = capsys.readouterr().err
+    assert "can't find" in err and "Errno" not in err
+
+
+def test_directory_instead_of_file_message_is_plain(tmp_path, capsys):
+    assert main(["info", str(tmp_path)]) == 2
+    assert "folder" in capsys.readouterr().err
+
+
+def test_malformed_json_suggests_skip_bad(tmp_path, capsys):
+    p = tmp_path / "x.jsonl"
+    p.write_text("{bad\n")
+    assert main(["info", str(p)]) == 2
+    assert "--skip-bad" in capsys.readouterr().err
+
+
+def test_empty_trace_warns_not_a_redbg_trace(tmp_path, capsys):
+    p = tmp_path / "e.jsonl"
+    p.write_text("")
+    assert main(["info", str(p), "--no-color"]) == 0
+    assert "no events" in capsys.readouterr().err
+
+
+def test_diff_ignore_arg_hides_volatile_field(tmp_path, capsys):
+    from redbg import Recorder
+
+    def rec(path, rid):
+        with Recorder(path) as r:
+            c = r.tool_call("fetch", {"url": "u", "request_id": rid})
+            r.tool_result(c, ok=True, output="same")
+        return path
+
+    a, b = rec(str(tmp_path / "a.jsonl"), "r1"), rec(str(tmp_path / "b.jsonl"), "r2")
+    assert main(["diff", a, b, "--exit-code", "--no-color"]) == 1
+    capsys.readouterr()
+    assert main(["diff", a, b, "--exit-code", "--no-color", "--ignore-arg", "request_id"]) == 0
+    assert "identical" in capsys.readouterr().out

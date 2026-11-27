@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import gzip
 import json
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from .schema import (
     NOTE,
@@ -149,6 +149,24 @@ class Session:
         session = cls(path=path, events=events)
         session._index()
         return session
+
+    def ignoring_args(self, keys) -> Session:
+        """Copy of this session with top-level tool args ``keys`` removed.
+
+        For diffing runs whose args hold volatile values (request ids,
+        timestamps). Only top-level keys; nested fields are not touched.
+        """
+        drop = set(keys)
+        steps = []
+        for st in self.steps:
+            call = st.call
+            if call and isinstance(call.get("args"), dict):
+                call = {
+                    **call,
+                    "args": {k: v for k, v in call["args"].items() if k not in drop},
+                }
+            steps.append(replace(st, call=call))
+        return replace(self, steps=steps)
 
     def _index(self) -> None:
         steps: list[Step] = []

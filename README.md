@@ -23,6 +23,13 @@ $ redbg diff monday.jsonl tuesday.jsonl
 ...
 ```
 
+## Try it in 10 seconds
+
+```bash
+pip install redbg
+redbg demo        # writes two sample runs and shows where they diverge
+```
+
 ## Install
 
 ```bash
@@ -82,6 +89,9 @@ Aligns the step streams (LCS sequence alignment), headlines the first
 divergence, prints a side-by-side table (`=` same, `~` args changed,
 `!` tool changed, `≠` status changed, `+`/`-` added/removed), then a
 field-level diff at the divergence point.
+
+Runs with volatile args (request ids, timestamps)? `--ignore-arg request_id`
+(repeatable, top-level keys only) hides them from the comparison.
 
 For CI: `--exit-code` exits 1 if the runs differ and 0 if they are identical
 (the `git diff` convention; without it `diff` always exits 0). `--json`

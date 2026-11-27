@@ -1,6 +1,7 @@
 """redbg command-line interface.
 
 Subcommands:
+  demo                make two sample runs and diff them (try this first)
   replay TRACE        interactive debugger REPL (step next/prev, inspect)
   diff A B            side-by-side divergence report for two sessions
   fork TRACE --at N   re-run the tail of a session with modified input
@@ -40,6 +41,38 @@ def _color_enabled() -> bool:
 
 def _c(text: str, code: str, enabled: bool) -> str:
     return f"{code}{text}{RESET}" if enabled and code else text
+
+
+def _friendly(exc: Exception, path: str = "") -> str:
+    """Plain-words message for a load failure."""
+    if isinstance(exc, FileNotFoundError):
+        return f"can't find '{exc.filename or path}'. Check the path and try again."
+    if isinstance(exc, (IsADirectoryError, PermissionError)) and os.path.isdir(
+        exc.filename or path
+    ):
+        return f"'{exc.filename or path}' is a folder, not a trace file."
+    if isinstance(exc, ValueError) and "malformed JSON" in str(exc):
+        return (
+            f"{exc}\n  This is not a valid redbg trace (JSON Lines: one JSON "
+            "object per line). Use --skip-bad to ignore broken lines, or "
+            "`redbg import` for OTel/Langfuse/Claude Code files."
+        )
+    return str(exc)
+
+
+def _load(path: str, skip_bad: bool):
+    """Load a session or print a plain error and return None."""
+    try:
+        session = Session.load(path, skip_bad=skip_bad)
+    except (ValueError, OSError) as exc:
+        print(f"redbg: {_friendly(exc, path)}", file=sys.stderr)
+        return None
+    if not session.events:
+        print(
+            f"redbg: warning: {path} has no events; is it a redbg trace?",
+            file=sys.stderr,
+        )
+    return session
 
 
 # ---------------------------------------------------------------------------
@@ -309,10 +342,8 @@ class Repl:
 
 
 def cmd_replay(args) -> int:
-    try:
-        session = Session.load(args.trace, skip_bad=args.skip_bad)
-    except (ValueError, OSError) as exc:
-        print(f"redbg: {exc}", file=sys.stderr)
+    session = _load(args.trace, args.skip_bad)
+    if session is None:
         return 2
     color = _color_enabled() and not args.no_color
     if args.export_md:
@@ -336,12 +367,11 @@ def cmd_replay(args) -> int:
 
 
 def cmd_diff(args) -> int:
-    try:
-        a = Session.load(args.a, skip_bad=args.skip_bad)
-        b = Session.load(args.b, skip_bad=args.skip_bad)
-    except (ValueError, OSError) as exc:
-        print(f"redbg: {exc}", file=sys.stderr)
+    a, b = _load(args.a, args.skip_bad), _load(args.b, args.skip_bad)
+    if a is None or b is None:
         return 2
+    if args.ignore_arg:
+        a, b = a.ignoring_args(args.ignore_arg), b.ignoring_args(args.ignore_arg)
     rows = align_steps(a, b)
     div = find_divergence(a, b, rows)
     if args.json:
@@ -372,10 +402,8 @@ def _load_tools_module(path: str) -> tuple[dict, object]:
 
 
 def cmd_fork(args) -> int:
-    try:
-        session = Session.load(args.trace, skip_bad=args.skip_bad)
-    except (ValueError, OSError) as exc:
-        print(f"redbg: {exc}", file=sys.stderr)
+    session = _load(args.trace, args.skip_bad)
+    if session is None:
         return 2
     override_args = None
     if args.override_args:
@@ -449,11 +477,43 @@ def cmd_scan(args) -> int:
     return 1 if dirty else 0
 
 
-def cmd_info(args) -> int:
+def _write_demo(directory: str) -> tuple[str, str]:
+    """Record two tiny runs of one task; in run B the first read fails."""
+    from .recorder import Recorder
+
+    os.makedirs(directory, exist_ok=True)
+    a, b = (os.path.join(directory, f"demo-{x}.jsonl") for x in "ab")
+    for path, first in ((a, "main.py"), (b, "wrong.py")):
+        with Recorder(path, agent="demo-agent") as rec:
+            rec.prompt("user", "Summarize main.py")
+            call = rec.tool_call("read_file", {"path": first})
+            if first == "main.py":
+                rec.tool_result(call, ok=True, output="print('hello')")
+            else:
+                rec.tool_result(call, ok=False, error="No such file: wrong.py")
+                call = rec.tool_call("read_file", {"path": "main.py"})
+                rec.tool_result(call, ok=True, output="print('hello')")
+            rec.response("main.py prints hello.")
+    return a, b
+
+
+def cmd_demo(args) -> int:
     try:
-        session = Session.load(args.trace, skip_bad=args.skip_bad)
-    except (ValueError, OSError) as exc:
-        print(f"redbg: {exc}", file=sys.stderr)
+        a, b = _write_demo(args.dir)
+    except OSError as exc:
+        print(f"redbg: {_friendly(exc, args.dir)}", file=sys.stderr)
+        return 2
+    print(f"Wrote two sample runs to {args.dir}/ (run B hit a wrong path).\n")
+    sa, sb = Session.load(a), Session.load(b)
+    print(render_diff(sa, sb, use_color=_color_enabled() and not args.no_color))
+    print(f"\nNext, step through run B:  redbg replay {b}")
+    print(f"Or use your own traces:     redbg diff old.jsonl new.jsonl")
+    return 0
+
+
+def cmd_info(args) -> int:
+    session = _load(args.trace, args.skip_bad)
+    if session is None:
         return 2
     print(render_info(session, _color_enabled() and not args.no_color))
     return 0
@@ -498,12 +558,18 @@ def _add_common(parser) -> None:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="redbg", description="gdb for agent sessions."
+        prog="redbg",
+        description="gdb for agent sessions. New here? Run: redbg demo",
     )
     parser.add_argument(
         "--version", action="version", version=f"%(prog)s {__version__}"
     )
-    sub = parser.add_subparsers(dest="command", required=True)
+    sub = parser.add_subparsers(dest="command")
+
+    p = sub.add_parser("demo", help="try redbg now: make two sample runs and diff them")
+    p.add_argument("--dir", default="redbg-demo", help="where to write the sample traces")
+    p.add_argument("--no-color", action="store_true", help="disable ANSI colors")
+    p.set_defaults(func=cmd_demo)
 
     p = sub.add_parser("replay", help="step through a session like a debugger")
     p.add_argument("trace")
@@ -527,6 +593,13 @@ def build_parser() -> argparse.ArgumentParser:
         help="exit 1 if the sessions differ, 0 if identical (like git diff)",
     )
     p.add_argument("--json", action="store_true", help="machine-readable output")
+    p.add_argument(
+        "--ignore-arg",
+        action="append",
+        metavar="KEY",
+        help="ignore this top-level tool argument when comparing "
+        "(repeatable; e.g. request_id, timestamp)",
+    )
     _add_common(p)
     p.set_defaults(func=cmd_diff)
 
@@ -607,6 +680,9 @@ def main(argv: list[str] | None = None) -> int:
             stream.reconfigure(encoding="utf-8")
     parser = build_parser()
     args = parser.parse_args(argv)
+    if not getattr(args, "func", None):
+        parser.print_help()
+        return 0
     return args.func(args)
 
 
