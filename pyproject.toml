@@ -9,7 +9,7 @@ description = "gdb for agent sessions: record, replay, diff, and fork tool-calli
 readme = "README.md"
 requires-python = ">=3.9"
 license = { text = "MIT" }
-authors = [{ name = "Calas Automations Inc.", email = "calasdan-sketch@users.noreply.github.com" }]
+authors = [{ name = "Calas Automations Inc.", email = "office@calasautomations.com" }]
 keywords = ["agents", "debugging", "replay", "tracing", "llm", "trace", "replay", "diff"]
 classifiers = [
   "Development Status :: 3 - Alpha",
